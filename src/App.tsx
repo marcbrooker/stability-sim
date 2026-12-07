@@ -206,6 +206,9 @@ function FlowCanvas() {
         onDragOver={onDragOver}
         onDrop={onDrop}
         onNodeClick={(_event, node) => selectComponent(node.id)}
+        // Still count a click when the mouse shifts a few pixels between
+        // press and release; the default of 0 drops such clicks silently.
+        nodeClickDistance={5}
         onEdgeClick={(_event, edge) => selectConnection(edge.id)}
         onPaneClick={() => {
           selectComponent(null);
