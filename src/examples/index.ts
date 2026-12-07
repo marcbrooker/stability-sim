@@ -154,7 +154,7 @@ const gcDeathSpiral: Example = {
         position: { x: 50, y: 150 },
         config: {
           type: 'client',
-          trafficPattern: { type: 'open-loop', meanArrivalRate: 80 },
+          trafficPattern: { type: 'open-loop', meanArrivalRate: 60 },
           retryStrategy: { type: 'fixed-n', maxRetries: 3 },
           targetComponentId: 'queue-1',
           timeout: 1,
@@ -192,7 +192,7 @@ const gcDeathSpiral: Example = {
           type: 'server',
           serviceTimeDistribution: { type: 'exponential', mean: 0.008 },
           concurrencyLimit: 10,
-          loadDependentLatency: { mode: 'exponential', factor: 4 },
+          loadDependentLatency: { mode: 'exponential', factor: 3 },
         },
       },
     ],
