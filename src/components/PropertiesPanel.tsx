@@ -595,7 +595,7 @@ function ServerConfigFields({
         label="Concurrency Limit"
         value={config.concurrencyLimit}
         onChange={(v) => update({ concurrencyLimit: v })}
-        info="Max requests processed simultaneously. Arrivals beyond this are rejected — use an explicit Queue component upstream for buffering."
+        info="Max requests processed simultaneously. Arrivals beyond this are rejected — use an explicit Queue component upstream for buffering. Changing this also sets the Max Concurrency of every Queue feeding this server to the same value."
       />
       <div style={{ ...fieldStyle, fontSize: 11, color: '#6b6b8a' }}>
         ≈ {isFinite(approxTps) ? approxTps.toFixed(0) : '∞'} req/s max throughput
@@ -765,7 +765,7 @@ function QueueConfigFields({
           label="Max Concurrency"
           value={config.maxConcurrency!}
           onChange={(v) => update({ maxConcurrency: v })}
-          info="Max items sent to downstream concurrently. Match this to the downstream server's concurrency limit so the queue actually buffers. Excess arrivals wait in the queue."
+          info="Max items sent to downstream concurrently. Match this to the downstream server's concurrency limit so the queue actually buffers. Excess arrivals wait in the queue. Connecting this queue to a server, or changing that server's Concurrency Limit, overwrites this value with the server's limit."
         />
       )}
     </>
