@@ -106,6 +106,74 @@ describe('Server component', () => {
     });
   });
 
+  describe('forwarding to a downstream component', () => {
+    type TestCtx = SimContext & { _scheduledEvents: SimEvent[] };
+    const withDownstream = (overrides: Partial<SimContext> = {}) =>
+      createMockContext({ getDownstream: (id: string) => (id === 'srv-1' ? ['db-1'] : []), ...overrides }) as TestCtx;
+
+    it('calls the downstream component after its own work, as the sender of that call', () => {
+      const server = new Server('srv-1', basicConfig);
+      const wu = createWorkUnit('queue-1');
+      server.handleEvent(createArrival('srv-1', wu), withDownstream());
+
+      const ctx = withDownstream({ currentTime: 1 });
+      const result = server.handleEvent(createDeparture('srv-1', wu, 1), ctx);
+
+      expect(result).toHaveLength(0);
+      expect(ctx._scheduledEvents).toHaveLength(1);
+      expect(ctx._scheduledEvents[0].kind).toBe('arrival');
+      expect(ctx._scheduledEvents[0].targetComponentId).toBe('db-1');
+      expect(ctx._scheduledEvents[0].workUnit.originClientId).toBe('srv-1');
+      expect(ctx._scheduledEvents[0].workUnit.id).toBe(wu.id);
+    });
+
+    it('holds the slot while waiting for the downstream answer, turning away arrivals when full', () => {
+      const server = new Server('srv-1', { ...basicConfig, concurrencyLimit: 1 });
+      const wu = createWorkUnit('queue-1');
+      server.handleEvent(createArrival('srv-1', wu), withDownstream());
+      server.handleEvent(createDeparture('srv-1', wu, 1), withDownstream({ currentTime: 1 }));
+
+      expect(server.getMetrics().activeCount).toBe(1);
+      const other = { ...createWorkUnit('queue-1'), id: 'wu-2' };
+      const rejected = server.handleEvent(createArrival('srv-1', other, 1.5), withDownstream({ currentTime: 1.5 }));
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].targetComponentId).toBe('queue-1');
+      expect(rejected[0].workUnit.metadata['failed']).toBe(true);
+    });
+
+    it('passes the downstream answer back to the original sender and frees the slot', () => {
+      const server = new Server('srv-1', basicConfig);
+      const wu = createWorkUnit('queue-1');
+      server.handleEvent(createArrival('srv-1', wu), withDownstream());
+      server.handleEvent(createDeparture('srv-1', wu, 1), withDownstream({ currentTime: 1 }));
+
+      const answer = { ...wu, originClientId: 'srv-1', metadata: { failed: false } };
+      const result = server.handleEvent(createDeparture('srv-1', answer, 2), withDownstream({ currentTime: 2 }));
+
+      expect(result).toHaveLength(1);
+      expect(result[0].kind).toBe('departure');
+      expect(result[0].targetComponentId).toBe('queue-1');
+      expect(result[0].workUnit.metadata['failed']).toBe(false);
+      expect(server.getMetrics().activeCount).toBe(0);
+      expect(server.getMetrics().tpsProcessed).toBe(1);
+    });
+
+    it('passes a downstream failure back to the original sender as a failure', () => {
+      const server = new Server('srv-1', basicConfig);
+      const wu = createWorkUnit('queue-1');
+      server.handleEvent(createArrival('srv-1', wu), withDownstream());
+      server.handleEvent(createDeparture('srv-1', wu, 1), withDownstream({ currentTime: 1 }));
+
+      const answer = { ...wu, originClientId: 'srv-1', metadata: { failed: true } };
+      const result = server.handleEvent(createDeparture('srv-1', answer, 2), withDownstream({ currentTime: 2 }));
+
+      expect(result).toHaveLength(1);
+      expect(result[0].targetComponentId).toBe('queue-1');
+      expect(result[0].workUnit.metadata['failed']).toBe(true);
+      expect(server.getMetrics().activeCount).toBe(0);
+    });
+  });
+
   describe('concurrency limit (Req 6.2, 6.3)', () => {
     it('rejects arrivals when at concurrency limit', () => {
       const config: ServerConfig = {

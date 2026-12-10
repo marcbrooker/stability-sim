@@ -14,6 +14,10 @@ import { createDepartureToOrigin, sampleDistribution, applyLoadDependentLatency 
  *
  * Has no internal queue — rejects arrivals when all concurrency slots are full.
  * Use an explicit Queue component upstream for buffering.
+ *
+ * With a downstream connection, the server does its own work, then calls the
+ * downstream component and holds the request's slot until it answers, then
+ * passes that answer (success or failure) back to the sender.
  */
 export class Server implements SimComponent {
   readonly id: string;
@@ -24,6 +28,9 @@ export class Server implements SimComponent {
 
   // Concurrency tracking
   private activeCount: number = 0;
+
+  // Requests forwarded downstream: workUnitId → the component that sent them here
+  private awaitingDownstream: Map<string, string> = new Map();
 
   // Failure states
   private crashed: boolean = false;
@@ -73,11 +80,40 @@ export class Server implements SimComponent {
   }
 
   private handleDeparture(event: SimEvent, context: SimContext): SimEvent[] {
+    const workUnit = event.workUnit;
+
+    // The downstream component answered a request this server forwarded:
+    // free the slot and pass the answer, success or failure, to the sender.
+    const sender = this.awaitingDownstream.get(workUnit.id);
+    if (sender !== undefined) {
+      this.awaitingDownstream.delete(workUnit.id);
+      return this.finish({ ...workUnit, originClientId: sender }, context, workUnit.metadata['failed'] === true);
+    }
+
+    // This server's own work is done. With a downstream component, call it
+    // and keep the slot until it answers; otherwise answer the sender now.
+    const downstreamIds = context.getDownstream(this.id);
+    if (downstreamIds.length > 0) {
+      this.awaitingDownstream.set(workUnit.id, workUnit.originClientId);
+      context.scheduleEvent({
+        id: context.nextId(),
+        timestamp: context.currentTime,
+        targetComponentId: downstreamIds[0],
+        workUnit: { ...workUnit, originClientId: this.id },
+        kind: 'arrival',
+      });
+      return [];
+    }
+
+    return this.finish(workUnit, context, false);
+  }
+
+  private finish(workUnit: WorkUnit, context: SimContext, failed: boolean): SimEvent[] {
     this.activeCount--;
     this.tpsProcessed++;
     this.recordUtilization(context);
 
-    return [createDepartureToOrigin(event.workUnit, context, false)];
+    return [createDepartureToOrigin(workUnit, context, failed)];
   }
 
   private startProcessing(workUnit: WorkUnit, context: SimContext): SimEvent[] {
@@ -146,6 +182,7 @@ export class Server implements SimComponent {
 
   reset(): void {
     this.activeCount = 0;
+    this.awaitingDownstream.clear();
     this.crashed = false;
     this.latencySpikeMultiplier = 1;
     this.cpuReductionPercent = 0;

@@ -277,7 +277,7 @@ const connectionPoolExhaustion: Example = {
         position: { x: 650, y: 200 },
         config: {
           type: 'database',
-          readLatencyDistribution: { type: 'exponential', mean: 0.005 },
+          readLatencyDistribution: { type: 'exponential', mean: 0.02 },
           writeLatencyDistribution: { type: 'exponential', mean: 0.01 },
           connectionPoolSize: 20,
           loadDependentLatency: { mode: 'polynomial', factor: 4, exponent: 3 },
