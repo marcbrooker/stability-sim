@@ -149,8 +149,8 @@ function FlowCanvas() {
       if (target.type === 'client') return;
       // Databases are terminal — can't be a source
       if (source.type === 'database') return;
-      // Queues support only one downstream
-      if (source.type === 'queue') {
+      // Queues and servers support only one downstream
+      if (source.type === 'queue' || source.type === 'server') {
         const conns = useArchitectureStore.getState().connections;
         if (conns.some((c) => c.sourceId === source.id)) return;
       }
