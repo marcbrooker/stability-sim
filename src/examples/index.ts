@@ -313,13 +313,15 @@ const connectionPoolExhaustion: Example = {
  *
  * Topology: Client → Cache → Queue → Database
  *
- * The client generates traffic for 100 distinct keys (customers). The cache
- * stores entries with a 5-second TTL and a max size of 80 entries (LRU eviction).
- * In steady state most requests hit the cache. At t=10 a latency spike on the
- * database causes miss traffic to queue up. The queue's bounded capacity triggers
- * load shedding, and the database's load-dependent latency creates a feedback
- * loop. Even after the spike ends, queued requests sustain elevated latency and
- * cache entries expire faster than they can be refilled — a classic stampede.
+ * The client generates traffic for 1,000 distinct keys (customers). The cache
+ * stores entries with a 5-second TTL and a max size of 800 entries (LRU eviction).
+ * In steady state the cache absorbs about half the requests. At t=10 a latency
+ * spike on the database causes miss traffic to queue up, and cache entries
+ * expire without being refilled, so all traffic falls on the database. The
+ * queue holds up to 2,000 requests, and the database's load-dependent latency
+ * creates a feedback loop. Even after the spike ends, the queue stays full of
+ * requests whose clients have timed out, and cache entries expire faster than
+ * they can be refilled — a classic stampede.
  */
 const cacheStampede: Example = {
   id: 'cache-stampede',
@@ -342,7 +344,7 @@ const cacheStampede: Example = {
           retryStrategy: { type: 'fixed-n', maxRetries: 1 },
           targetComponentId: 'cache-1',
           timeout: 2,
-          numKeys: 100,
+          numKeys: 1000,
         },
       },
       {
@@ -355,7 +357,7 @@ const cacheStampede: Example = {
           hitRate: 0.0,
           downstreamComponentId: 'queue-1',
           ttl: 5,
-          maxSize: 80,
+          maxSize: 800,
           evictionPolicy: 'lru' as const,
         },
       },
@@ -366,9 +368,8 @@ const cacheStampede: Example = {
         position: { x: 450, y: 200 },
         config: {
           type: 'queue',
-          maxCapacity: 100,
+          maxCapacity: 2000,
           maxConcurrency: 20,
-          loadSheddingThreshold: 80,
         },
       },
       {
@@ -378,7 +379,7 @@ const cacheStampede: Example = {
         position: { x: 650, y: 200 },
         config: {
           type: 'database',
-          readLatencyDistribution: { type: 'exponential', mean: 0.005 },
+          readLatencyDistribution: { type: 'exponential', mean: 0.04 },
           writeLatencyDistribution: { type: 'exponential', mean: 0.01 },
           connectionPoolSize: 20,
           loadDependentLatency: { mode: 'polynomial', factor: 3, exponent: 2 },
