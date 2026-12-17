@@ -468,6 +468,9 @@ describe('Client component', () => {
       expect(retryEvent).toBeDefined();
       expect(retryEvent!.workUnit.id).not.toBe(originalWu.id);
       expect(retryEvent!.workUnit.retryCount).toBe(1);
+      // Each attempt carries the moment the client stops waiting for it
+      expect(originalWu.deadline).toBe(1.0);
+      expect(retryEvent!.workUnit.deadline).toBe(2.0);
 
       // Step 3: Stale response from original request arrives
       const staleMetrics: { name: string; value: number }[] = [];

@@ -419,9 +419,13 @@ const cacheStampede: Example = {
  * the database is lightly loaded. At t=10 the cache is flushed. All 50 keys
  * become misses simultaneously, flooding the database. The database's
  * load-dependent latency (polynomial) causes service times to spike as
- * utilization jumps. Requests take so long they time out (2s), so the
+ * utilization jumps. Requests take so long they time out (2s), and the cache
+ * does not store an answer that arrives after its client gave up, so the
  * cache never gets refilled — creating a metastable failure where the
  * system cannot recover even though the original disruption was instantaneous.
+ * The TTL (1000s) outlasts the run so entries filled together at start-up do
+ * not all expire together, and a 0.2s read lets the database warm the cache
+ * as traffic ramps up: without the flush the system stays healthy.
  */
 const cacheFlush: Example = {
   id: 'cache-flush',
@@ -456,7 +460,7 @@ const cacheFlush: Example = {
           type: 'cache',
           hitRate: 0.0,
           downstreamComponentId: 'db-1',
-          ttl: 30,
+          ttl: 1000,
           maxSize: 200,
           evictionPolicy: 'lru' as const,
         },
@@ -468,8 +472,8 @@ const cacheFlush: Example = {
         position: { x: 550, y: 200 },
         config: {
           type: 'database',
-          readLatencyDistribution: { type: 'exponential', mean: 0.5 },
-          writeLatencyDistribution: { type: 'exponential', mean: 0.5 },
+          readLatencyDistribution: { type: 'exponential', mean: 0.2 },
+          writeLatencyDistribution: { type: 'exponential', mean: 0.2 },
           connectionPoolSize: 30,
           loadDependentLatency: { mode: 'polynomial', factor: 5, exponent: 3 },
         },

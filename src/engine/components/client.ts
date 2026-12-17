@@ -412,6 +412,7 @@ export class Client implements SimComponent {
     const retryWorkUnit: WorkUnit = {
       ...workUnit,
       id: context.nextId(),
+      deadline: this.deadlineFrom(context.currentTime),
     };
     this.pendingWorkUnits.add(retryWorkUnit.id);
 
@@ -497,7 +498,14 @@ export class Client implements SimComponent {
       isRead: true,
       retryCount: 0,
       metadata: {},
+      deadline: this.deadlineFrom(currentTime),
     };
+  }
+
+  /** When this client stops waiting for an attempt sent at `sentAt`, or undefined with no timeout */
+  private deadlineFrom(sentAt: number): number | undefined {
+    const timeout = this.clientConfig.timeout ?? 1;
+    return timeout > 0 ? sentAt + timeout : undefined;
   }
 
   /**

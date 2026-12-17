@@ -189,6 +189,34 @@ describe('Cache component', () => {
       const r = cache.handleEvent(createArrival('cache-1', wu2), ctx);
       expect(r).toHaveLength(0); // miss
     });
+
+    it('does not cache an answer that arrives after its client gave up, but still passes it on', () => {
+      const config: CacheConfig = { hitRate: 0, downstreamComponentId: 'server-1', ttl: 10 };
+      const cache = new Cache('cache-1', config);
+      const wu = { ...createWorkUnit('wu-1', 'client-1', 'user-42'), deadline: 2 };
+
+      cache.handleEvent(createArrival('cache-1', wu), createMockContext({ currentTime: 0 }));
+      const late = createMockContext({ currentTime: 3 });
+      const passedOn = cache.handleEvent(createDeparture('cache-1', { ...wu, originClientId: 'cache-1' }, 3), late);
+      expect(passedOn).toHaveLength(1);
+      expect(passedOn[0].targetComponentId).toBe('client-1');
+
+      const r = cache.handleEvent(createArrival('cache-1', createWorkUnit('wu-2', 'client-1', 'user-42')), late);
+      expect(r).toHaveLength(0); // miss
+    });
+
+    it('caches an answer that arrives before its client gives up', () => {
+      const config: CacheConfig = { hitRate: 0, downstreamComponentId: 'server-1', ttl: 10 };
+      const cache = new Cache('cache-1', config);
+      const wu = { ...createWorkUnit('wu-1', 'client-1', 'user-42'), deadline: 2 };
+
+      cache.handleEvent(createArrival('cache-1', wu), createMockContext({ currentTime: 0 }));
+      const inTime = createMockContext({ currentTime: 1.5 });
+      cache.handleEvent(createDeparture('cache-1', { ...wu, originClientId: 'cache-1' }, 1.5), inTime);
+
+      const r = cache.handleEvent(createArrival('cache-1', createWorkUnit('wu-2', 'client-1', 'user-42')), inTime);
+      expect(r).toHaveLength(1); // hit
+    });
   });
 
   describe('eviction', () => {
