@@ -22,7 +22,7 @@ interface CacheEntry {
  * - If the work unit has a non-empty key and that key is in the cache (and not expired), it's a hit.
  * - Otherwise it's a miss: forward to downstream with originClientId rewritten to this cache's ID
  *   so the response routes back through the cache. On departure, restore the real origin, cache
- *   the key (on success), and forward to the client.
+ *   the key (on success, and only if the client's deadline has not passed), and forward to the client.
  * - If no key is set on the work unit, fall back to probabilistic hitRate.
  */
 export class Cache implements SimComponent {
@@ -117,8 +117,11 @@ export class Cache implements SimComponent {
   private handleDeparture(event: SimEvent, context: SimContext): SimEvent[] {
     const failed = event.workUnit.metadata['failed'] === true;
 
-    // On successful downstream response, cache the key
-    if (!failed && event.workUnit.key) {
+    // On successful downstream response, cache the key, unless the client has
+    // already given up: like an app filling its own cache, nobody is left to write it
+    const deadline = event.workUnit.deadline;
+    const late = deadline !== undefined && context.currentTime > deadline;
+    if (!failed && !late && event.workUnit.key) {
       this.insertKey(event.workUnit.key, context.currentTime);
     }
 

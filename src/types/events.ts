@@ -15,6 +15,8 @@ export interface WorkUnit {
   isRead: boolean;
   retryCount: number;
   metadata: Record<string, unknown>;
+  /** Time at which the client stops waiting for this attempt; absent when it has no timeout */
+  deadline?: number;
 }
 
 /** A simulation event to be processed */
